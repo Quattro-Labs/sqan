@@ -11,7 +11,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-pub const VERSION: &str = "0.4.4";
+pub const VERSION: &str = "0.5.0";
 const USAGE: &str = include_str!("usage.txt");
 
 fn usage() {

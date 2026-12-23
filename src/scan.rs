@@ -52,6 +52,7 @@ static STRONG_TOK: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
         (r"(?i)^(x25519|x448|ed25519|ed448)$", "ED"),
         (r"(?i)^(ecdh|ecdsa|ecdhe)$", "EC"),
         (r"(?i)^id-ecdh$", "EC"),
+        (r"(?i)^(ec(256|384)|curvep(256|384|521))$", "EC"),
     ]
     .iter()
     .map(|(p, f)| (re(p), *f))
@@ -162,10 +163,10 @@ pub fn classify_list(s: &[u8], weak_ok: bool) -> Vec<&'static str> {
 fn code_ext(e: &[u8]) -> &'static str {
     match e {
         b".py" => "py",
-        b".js" | b".mjs" | b".cjs" | b".ts" | b".tsx" | b".jsx" => "js",
+        b".js" | b".mjs" | b".cjs" | b".ts" | b".mts" | b".cts" | b".tsx" | b".jsx" => "js",
         b".go" => "go",
-        b".java" | b".kt" | b".scala" => "java",
-        b".c" | b".h" | b".cc" | b".cpp" | b".hpp" => "c",
+        b".java" | b".kt" | b".kts" | b".scala" => "java",
+        b".c" | b".h" | b".cc" | b".cpp" | b".cxx" | b".hpp" | b".hh" | b".hxx" => "c",
         b".rs" => "rs",
         b".cs" => "cs",
         b".php" => "php",
@@ -194,7 +195,7 @@ fn cfg_ext(e: &[u8]) -> bool {
     )
 }
 fn script_ext(e: &[u8]) -> bool {
-    matches!(e, b".sh" | b".bash" | b".zsh" | b".ps1")
+    matches!(e, b".sh" | b".bash" | b".zsh" | b".ps1" | b".mk")
 }
 fn key_ext(e: &[u8]) -> bool {
     matches!(e, b".pem" | b".crt" | b".cer" | b".key" | b".pub" | b".csr")
@@ -205,13 +206,17 @@ pub static MANIFEST: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)^(requirements.*\.txt|pyproject\.toml|package(-lock)?\.json|go\.(mod|sum)|pom\.xml|build\.gradle(\.kts)?|cargo\.(toml|lock)|cmakelists\.txt|makefile|gemfile(\.lock)?|composer\.(json|lock)|.*\.csproj|tsconfig\.json)$",
     )
 });
+static MAKEFILE: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^(gnu)?makefile$"));
 static TEST_PATH: LazyLock<Regex> = LazyLock::new(|| {
     re(
         r"(?i)(^|/)(tests?|spec|__tests__|testdata|fixtures?)(/|$)|_test\.go$|\.(test|spec)\.[jt]sx?$|(^|/)test_[^/]*\.py$|_test\.py$|Tests?\.(java|kt|cs)$|(^|/)src/test/",
     )
 });
-static NO_CFG_NAME: LazyLock<Regex> =
-    LazyLock::new(|| re(r"(?i)^(sshd?_config|.*\.conf|dockerfile|.*\.service)$"));
+static NO_CFG_NAME: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"(?i)^(sshd?_config|.*\.conf|(docker|container)file(\..+)?|.*\.dockerfile|.*\.service|caddyfile)$",
+    )
+});
 
 // ---------- comment stripping ----------
 
@@ -615,6 +620,89 @@ const RULES: &[(&str, &str, &str)] = &[
     ("rs", r"\brcgen::PKCS_ED25519\b", "ED"),
     ("cs", r"\bnew\s+RsaSecurityKey\(", "RSA"),
     ("cs", r"\bnew\s+ECDsaSecurityKey\(", "EC"),
+    // Java: auth0 java-jwt
+    ("java", r"\bAlgorithm\.RSA(256|384|512)\(", "RSA"),
+    ("java", r"\bAlgorithm\.ECDSA(256|384|512)\(", "EC"),
+    // C: libsodium, mbed TLS
+    (
+        "c",
+        r"\bcrypto_(sign|box|kx|scalarmult)(_ed25519|_curve25519(xsalsa20poly1305|xchacha20poly1305)?)?(_keypair|_seed_keypair|_detached|_verify_detached|_open|_open_easy|_open_detached|_easy|_seal|_seal_open|_base|_beforenm|_client_session_keys|_server_session_keys)?\s*\(",
+        "ED",
+    ),
+    (
+        "c",
+        r"\bmbedtls_rsa_(gen_key|pkcs1_\w+|rsassa_\w+|rsaes_\w+|public|private)\s*\(|\bMBEDTLS_PK_RSA\b",
+        "RSA",
+    ),
+    (
+        "c",
+        r"\bmbedtls_(ecp_gen_key(pair)?|ecdsa_(genkey|sign|verify|write_signature|read_signature)|ecdh_(gen_public|compute_shared|make_params|calc_secret))\w*\s*\(|\bMBEDTLS_ECP_DP_(SECP|BP)\w+",
+        "EC",
+    ),
+    ("c", r"\bMBEDTLS_ECP_DP_CURVE(25519|448)\b", "ED"),
+    (
+        "c",
+        r"\bmbedtls_dhm_(make_params|make_public|calc_secret)\s*\(",
+        "DH",
+    ),
+    // Rust: jsonwebtoken, openssl, full paths of the RustCrypto and dalek crates
+    ("rs", r"\bAlgorithm::(RS|PS)(256|384|512)\b", "RSA"),
+    ("rs", r"\bAlgorithm::ES(256|384)\b", "EC"),
+    ("rs", r"\bAlgorithm::EdDSA\b", "ED"),
+    (
+        "rs",
+        r"\bRsa::(generate|private_key_from_\w+|public_key_from_\w+)\(",
+        "RSA",
+    ),
+    (
+        "rs",
+        r"\bEcKey::(generate|private_key_from_\w+|public_key_from_\w+)\(",
+        "EC",
+    ),
+    (
+        "rs",
+        r"\bPKey::generate_(ed25519|ed448|x25519|x448)\(",
+        "ED",
+    ),
+    (
+        "rs",
+        r"\b(ed25519_dalek|x25519_dalek)::(SigningKey|VerifyingKey|Keypair|EphemeralSecret|ReusableSecret|StaticSecret|PublicKey)::",
+        "ED",
+    ),
+    (
+        "rs",
+        r"\b(p256|p384|p521|k256)::(\w+::)*(SigningKey|VerifyingKey|SecretKey|PublicKey|EphemeralSecret)::",
+        "EC",
+    ),
+    // PHP: phpseclib
+    ("php", r"\bRSA::(createKey|load\w*)\(", "RSA"),
+    ("php", r"\bDSA::(createKey|load\w*)\(", "DSA"),
+    ("php", r#"\bEC::createKey\(\s*['"]([\w-]+)['"]"#, ""),
+    // Ruby: rbnacl, ed25519, x25519
+    (
+        "rb",
+        r"\bRbNaCl::(Signatures::Ed25519::)?(SigningKey|VerifyKey|PrivateKey|PublicKey|Box|SimpleBox)\b|\bEd25519::(SigningKey|VerifyKey)\b|\bX25519::Scalar\b",
+        "ED",
+    ),
+    // Swift: CryptoKit / swift-crypto, Security framework
+    ("swift", r"\bP(256|384|521)\.(Signing|KeyAgreement)\b", "EC"),
+    ("swift", r"\bCurve25519\.(Signing|KeyAgreement)\b", "ED"),
+    ("swift", r"\bkSecAttrKeyType(ECSECPrimeRandom|EC)\b", "EC"),
+    (
+        "swift",
+        r"\bkSecAttrKeyTypeRSA\b|\b_RSA\.(Signing|Encryption)\b",
+        "RSA",
+    ),
+    (
+        "swift",
+        r"\.rsa(Signature|Encryption)(Message|Digest|Raw|PKCS1|OAEP)\w*",
+        "RSA",
+    ),
+    (
+        "swift",
+        r"\.(ecdsaSignature(Message|Digest|RFC4754)\w*|ecdhKeyExchange\w+|eciesEncryption\w+)",
+        "EC",
+    ),
     // generic operations: family inferred from the file / project
     ("py", r"\.(sign|verify|encrypt|decrypt|exchange)\(", "?"),
     (
@@ -734,6 +822,17 @@ static NGINX_LIKE: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)^\s*(ssl_ecdh_curve|ssl_conf_command\s+(groups|curves|signaturealgorithms)|ssl-default-(bind|server)-(curves|sigalgs|ciphersuites|ciphers)|ssl_ciphers|ssl-ciphers|SSLCipherSuite|SSLProxyCipherSuite|cipher_suites|cipher-suites|ciphers|curves|sigalgs|SSLOpenSSLConfCmd\s+(Curves|Groups|SignatureAlgorithms)|KexAlgorithms|HostKeyAlgorithms|PubkeyAcceptedAlgorithms|PubkeyAcceptedKeyTypes|CASignatureAlgorithms|HostbasedAcceptedAlgorithms|Groups|Curves|SignatureAlgorithms|ecdh_curves|ecdh-curves|ecdhCurve|kx_groups)\b\s*[:=]?\s*(.+)$",
     )
 });
+/// strongSwan / Libreswan proposals: ipsec.conf (ike, esp, ah) and swanctl.conf (proposals, esp_proposals)
+static IPSEC: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(?i)^\s*(ike|esp|ah|proposals|esp_proposals|ah_proposals|phase2alg)\s*=\s*(\S.*)$")
+});
+static IPSEC_GROUP: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"(?i)(?:^|[-+;\s])(modp\d+(?:s\d+)?|ecp\d+(?:bp)?|x25519|x448|curve25519|curve448)(?:$|[-+;!\s])",
+    )
+});
+static WG_KEY: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?i)^(PrivateKey|PublicKey)\s*=\s*[A-Za-z0-9+/]{43}=$"));
 static DEFAULT_BITS: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^\s*default_bits\s*=\s*\d+"));
 static HOST_KEY: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?i)^\s*HostKey\s+\S*?(rsa|ecdsa|ed25519|dsa)\w*"));
@@ -785,7 +884,9 @@ impl FileData {
 pub fn load(f: &mut FileData, text: &[u8]) {
     let base = base(&f.rel).to_vec();
     let ext = lower(ext(&base));
-    f.lang = if MANIFEST.is_match(&base) {
+    f.lang = if MAKEFILE.is_match(&base) {
+        "sh" // recipes run openssl and ssh-keygen; still a manifest for project roots
+    } else if MANIFEST.is_match(&base) {
         "manifest"
     } else if key_ext(&ext) || (contains(text, b"-----BEGIN ") && code_ext(&ext).is_empty()) {
         "key"
@@ -1057,6 +1158,9 @@ impl<'a> Ctx<'a> {
             if f.lang == "rs" && contains(l, b"pub ") {
                 continue;
             }
+            if f.lang == "c" && !trim_space(l).starts_with(b"static") {
+                continue; // external linkage: may be called from another library
+            }
             if f.lang == "js" && contains(l, b"export") {
                 continue;
             }
@@ -1099,6 +1203,7 @@ impl<'a> Ctx<'a> {
         let mut has_cipheriv: Option<bool> = None;
         let omit = self.omit_evidence;
         let lr = lang_rules(f.lang);
+        let imported = import_rules(f);
         for (i, l) in f.code.iter().enumerate() {
             let ln = i + 1;
             if trim_space(l).is_empty() || dead.contains(&ln) {
@@ -1107,7 +1212,16 @@ impl<'a> Ctx<'a> {
             if is_import(l, f.lang) {
                 continue;
             }
+            let mut by_import = false;
+            for (r, fam) in &imported {
+                if r.is_match(l) {
+                    by_import = true;
+                    add(&mut out, &mut seen, f, ln, fam, "api", l, omit);
+                }
+            }
             let rules: &[&Rule] = match lr {
+                _ if by_import => &[], // the import says which algorithm it is
+
                 Some(LangRules {
                     rules,
                     any: Some(a),
@@ -1221,6 +1335,131 @@ impl<'a> Ctx<'a> {
         }
         out
     }
+}
+
+// ---------- names whose family depends on the import ----------
+
+static RS_USE: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"(?m)^\s*(?:pub\s+)?use\s+(?:::)?(ed25519_dalek|x25519_dalek|p256|p384|p521|k256)::([^;]+);",
+    )
+});
+static PY_FROM: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"(?m)^\s*from\s+(ecdsa(?:\.keys)?|nacl\.signing|nacl\.public)\s+import\s+(\([^)]*\)|[^\n]+)",
+    )
+});
+static JS_NOBLE: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r#"\b(?:import|const|let|var)\s+(\{[^}]*\}|\*\s*as\s+[\w$]+|[\w$]+)\s*(?:from\s*|=\s*require\(\s*)['"]@noble/(curves/[\w.-]+|ed25519|secp256k1)['"]"#,
+    )
+});
+/// `name`, `name as alias` (Python, Rust, ES modules) or `name: alias` (CommonJS destructuring)
+static IMPORT_NAME: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*)|\s*:\s*([A-Za-z_$][\w$]*))?")
+});
+
+/// Uses of names such as `SigningKey` that mean Ed25519 in one package and ECDSA in another.
+/// Returns one regex per family, built from what this file imports.
+fn import_rules(f: &FileData) -> Vec<(Regex, &'static str)> {
+    let mut names: Vec<(Vec<u8>, &'static str)> = Vec::new();
+    let mut put = |list: &[u8], fam_of: &dyn Fn(&[u8]) -> &'static str| {
+        for m in submatch_all(&IMPORT_NAME, list) {
+            let fam = fam_of(m[1]);
+            let local = [m[2], m[3]].concat();
+            let local = if local.is_empty() {
+                m[1].to_vec()
+            } else {
+                local
+            };
+            if !fam.is_empty() && local != b"_" {
+                names.push((local, fam));
+            }
+        }
+    };
+    let call = match f.lang {
+        "rs" => {
+            let text = join(&f.code, b"\n");
+            for m in submatch_all(&RS_USE, &text) {
+                let fam = if m[1].ends_with(b"_dalek") {
+                    "ED"
+                } else {
+                    "EC"
+                };
+                put(m[2], &|n| match n {
+                    b"SigningKey" | b"VerifyingKey" | b"Keypair" | b"SecretKey" | b"PublicKey"
+                    | b"EphemeralSecret" | b"ReusableSecret" | b"StaticSecret" => fam,
+                    _ => "",
+                });
+            }
+            r"::(?:generate|random|new|from|try_from)\w*\("
+        }
+        "py" => {
+            let text = join(&f.code, b"\n");
+            for m in submatch_all(&PY_FROM, &text) {
+                let fam = if m[1].starts_with(b"ecdsa") {
+                    "EC"
+                } else {
+                    "ED"
+                };
+                put(m[2], &|n| match n {
+                    b"SigningKey" | b"VerifyingKey" | b"VerifyKey" | b"PrivateKey"
+                    | b"PublicKey" | b"Box" | b"SealedBox" => fam,
+                    _ => "",
+                });
+            }
+            r"(?:\.(?:generate|from_\w+))?\("
+        }
+        "js" => {
+            let text = join(&f.code, b"\n");
+            for m in submatch_all(&JS_NOBLE, &text) {
+                let whole = if contains(m[2], b"25519") || contains(m[2], b"448") {
+                    "ED"
+                } else {
+                    "EC"
+                };
+                if m[1].starts_with(b"{") {
+                    put(m[1], &|n| match n {
+                        b"ed25519" | b"x25519" | b"ed448" | b"x448" | b"ed25519ph"
+                        | b"ed25519ctx" => "ED",
+                        b"p256" | b"p384" | b"p521" | b"secp256r1" | b"secp384r1"
+                        | b"secp521r1" | b"secp256k1" | b"schnorr" => "EC",
+                        _ => "",
+                    });
+                } else if let Some(n) = WORD_RE.find_iter(m[1]).last() {
+                    put(n.as_bytes(), &|_| whole);
+                }
+            }
+            r"\.(?:sign|signAsync|verify|verifyAsync|getPublicKey|getPublicKeyAsync|getSharedSecret|keygen|keygenAsync)\("
+        }
+        "go" => {
+            if f.code
+                .iter()
+                .any(|l| contains(l, b"\"golang.org/x/crypto/nacl/box\""))
+            {
+                names.push((b"box".to_vec(), "ED"));
+            }
+            r"\.(?:GenerateKey|Seal|SealAnonymous|SealAfterPrecomputation|Open|OpenAnonymous|OpenAfterPrecomputation|Precompute)\("
+        }
+        _ => return Vec::new(),
+    };
+    let mut out = Vec::new();
+    for fam in ["EC", "ED"] {
+        let mut ns: Vec<String> = names
+            .iter()
+            .filter(|(_, x)| *x == fam)
+            .map(|(n, _)| quote_meta(n))
+            .collect();
+        ns.sort();
+        ns.dedup();
+        if !ns.is_empty() {
+            out.push((
+                re(&format!(r"(?:^|[^\w.$])(?:{}){}", ns.join("|"), call)),
+                fam,
+            ));
+        }
+    }
+    out
 }
 
 /// apiFams: families of the fixed-family API rules that hit this file (strongest evidence for inference)
@@ -1538,6 +1777,8 @@ pub fn scan_config(
     consts: &HashMap<Vec<u8>, Vec<u8>>,
     omit: bool,
 ) {
+    let has = |s: &[u8]| f.code.iter().any(|l| trim_space(l) == s);
+    let wireguard = f.rel.ends_with(b".conf") && (has(b"[Interface]") || has(b"[Peer]"));
     let mut list_key: Vec<u8> = Vec::new();
     let mut list_indent: isize = -1;
     for (i, l) in f.code.iter().enumerate() {
@@ -1575,6 +1816,24 @@ pub fn scan_config(
             for fam in classify_list(m[m.len() - 1], true) {
                 add(out, seen, f, ln, fam, "config", l, omit);
             }
+            continue;
+        }
+        if let Some(m) = submatch(&IPSEC, t) {
+            // one proposal per comma; a proposal with an ML-KEM exchange is hybrid
+            for p in m[2].split(|&c| c == b',').filter(|p| !PQ_TOK.is_match(p)) {
+                for x in submatch_all(&IPSEC_GROUP, p) {
+                    let fam = match lower(x[1]) {
+                        g if g.starts_with(b"modp") => "DH",
+                        g if g.starts_with(b"ecp") => "EC",
+                        _ => "ED",
+                    };
+                    add(out, seen, f, ln, fam, "config", l, omit);
+                }
+            }
+            continue;
+        }
+        if wireguard && WG_KEY.is_match(t) {
+            add(out, seen, f, ln, "ED", "config", l, omit);
             continue;
         }
         if DEFAULT_BITS.is_match(t) {

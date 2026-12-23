@@ -94,9 +94,9 @@ Algorithms: **RSA**, **DSA**, **DH** (finite-field Diffie-Hellman), **EC** (ECDH
 | Where | What |
 |---|---|
 | Source code: Python, JavaScript/TypeScript, Go, Java, Kotlin, Scala, C/C++, Rust, C#, PHP, Ruby, Swift | key generation, signing, key exchange, JWT RS256/ES256, SSH and TLS client setup |
-| Config files: nginx, Apache, HAProxy, OpenSSH, OpenSSL, YAML, `.env`, Terraform | cipher suites, TLS groups and curves, DH parameters, key types |
+| Config files: nginx, Apache, HAProxy, Caddy, Traefik, OpenSSH, OpenSSL, IPsec (strongSwan, Libreswan), WireGuard, YAML, `.env`, Terraform | cipher suites, TLS groups and curves, DH parameters, key types, IPsec proposals |
 | Key and certificate files: `.pem`, `.crt`, `.cer`, `.key`, `.pub`, `.csr` | the real key algorithm, parsed from the file |
-| Shell scripts | `openssl genrsa`, `ssh-keygen -t rsa` and similar commands |
+| Shell scripts, Makefiles, Dockerfiles | `openssl genrsa`, `ssh-keygen -t rsa` and similar commands |
 
 The third column says how the finding was made:
 
@@ -158,9 +158,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: Nahuel990/sqan@v0.4.4
+      - uses: Nahuel990/sqan@v0.5.0
         with:
-          version: v0.4.4
+          version: v0.5.0
           mode: both          # code | iac | both
           fail: 'true'        # fail the job on findings not in the baseline
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -177,7 +177,7 @@ jobs:
 
 | Input | Default | Meaning |
 |---|---|---|
-| `version` | (required) | release tag to download, e.g. `v0.4.4` |
+| `version` | (required) | release tag to download, e.g. `v0.5.0` |
 | `path` | `.` | folder to scan |
 | `mode` | `both` | `code`, `iac` or `both` |
 | `fail` | `false` | `true` fails the job when there are findings not in the baseline |
@@ -195,8 +195,8 @@ sqan:
   image: debian:bookworm-slim
   script:
     - apt-get update -qq && apt-get install -y -qq curl ca-certificates
-    - curl -fsSLO https://github.com/Nahuel990/sqan/releases/download/v0.4.4/sqan_linux_amd64
-    - curl -fsSLO https://github.com/Nahuel990/sqan/releases/download/v0.4.4/SHA256SUMS
+    - curl -fsSLO https://github.com/Nahuel990/sqan/releases/download/v0.5.0/sqan_linux_amd64
+    - curl -fsSLO https://github.com/Nahuel990/sqan/releases/download/v0.5.0/SHA256SUMS
     - sha256sum -c SHA256SUMS --ignore-missing
     - chmod +x sqan_linux_amd64
     - ./sqan_linux_amd64 -fail .
