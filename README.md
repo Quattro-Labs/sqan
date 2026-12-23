@@ -43,7 +43,7 @@ sqan -version
 
 Windows: compare `Get-FileHash sqan_windows_amd64.exe` with the line in `SHA256SUMS`, rename the file to `sqan.exe`, and put it in a folder on your `PATH`.
 
-From source (Rust 1.100 or newer): `cargo install --git https://github.com/Nahuel990/sqan`.
+From source (Rust 1.100 or newer): `cargo install --git https://github.com/Quattro-Labs/sqan`.
 
 ## Scan
 
@@ -158,7 +158,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: Nahuel990/sqan@v0.5.0
+      - uses: Quattro-Labs/sqan@v0.5.0
         with:
           version: v0.5.0
           mode: both          # code | iac | both
@@ -195,8 +195,8 @@ sqan:
   image: debian:bookworm-slim
   script:
     - apt-get update -qq && apt-get install -y -qq curl ca-certificates
-    - curl -fsSLO https://github.com/Nahuel990/sqan/releases/download/v0.5.0/sqan_linux_amd64
-    - curl -fsSLO https://github.com/Nahuel990/sqan/releases/download/v0.5.0/SHA256SUMS
+    - curl -fsSLO https://github.com/Quattro-Labs/sqan/releases/download/v0.5.0/sqan_linux_amd64
+    - curl -fsSLO https://github.com/Quattro-Labs/sqan/releases/download/v0.5.0/SHA256SUMS
     - sha256sum -c SHA256SUMS --ignore-missing
     - chmod +x sqan_linux_amd64
     - ./sqan_linux_amd64 -fail .
@@ -275,7 +275,7 @@ sqan is meant to run on code you don't trust, such as pull requests from strange
 - No network access, ever.
 - Never follows symlinks; skips devices and pipes; caps file size, line length and file count.
 - Redacts passwords, tokens and key material from its output.
-- Pinned toolchain and dependencies; every release ships SHA-256 checksums and GitHub build provenance attestations (`gh attestation verify <file> --repo Nahuel990/sqan`).
+- Pinned toolchain and dependencies; every release ships SHA-256 checksums and GitHub build provenance attestations (`gh attestation verify <file> --repo Quattro-Labs/sqan`).
 
 Details: [SECURITY.md](SECURITY.md).
 

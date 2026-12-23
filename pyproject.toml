@@ -24,8 +24,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Nahuel990/sqan"
-Repository = "https://github.com/Nahuel990/sqan"
+Homepage = "https://github.com/Quattro-Labs/sqan"
+Repository = "https://github.com/Quattro-Labs/sqan"
 
 [tool.maturin]
 bindings = "bin"

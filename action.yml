@@ -40,7 +40,7 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token }}
         VERSION: ${{ inputs.version }}
-        REPO: Nahuel990/sqan
+        REPO: Quattro-Labs/sqan
       run: |
         set -euo pipefail
         case "${RUNNER_OS}-${RUNNER_ARCH}" in

@@ -454,7 +454,7 @@ fn write_sarif(out: &mut Vec<u8>, all: &[Finding]) {
                         J::Obj(vec![
                             (
                                 "informationUri",
-                                J::Str(b"https://github.com/Nahuel990/sqan".to_vec()),
+                                J::Str(b"https://github.com/Quattro-Labs/sqan".to_vec()),
                             ),
                             ("name", J::Str(b"sqan".to_vec())),
                             ("version", J::Str(VERSION.as_bytes().to_vec())),
